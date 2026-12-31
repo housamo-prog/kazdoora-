@@ -154,6 +154,13 @@ body.navigating .leaflet-bottom.leaflet-left{display:none}
 .tg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .tg div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
 .tg strong{display:block;font-size:19px;color:var(--cyan)}.tg small{font-size:10px;color:var(--muted)}
+.grab,.quickgo{display:none}
+@media(max-width:900px){
+ .grab{display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 0 auto;padding:8px 0 4px;width:100%;font-size:12px;font-weight:700;color:var(--muted);touch-action:none}
+ .grab i{width:46px;height:5px;border-radius:9px;background:var(--muted);opacity:.5}
+ .quickgo{display:block;position:absolute;bottom:18px;right:80px;left:64px;z-index:660;height:50px;border-radius:15px;background:linear-gradient(135deg,var(--cyan),var(--mint));color:#03100f;font-weight:900;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+ body.navigating .quickgo{display:none}
+}
 </style>
 </head>
 <body>
@@ -169,6 +176,7 @@ body.navigating .leaflet-bottom.leaflet-left{display:none}
 </header>
 <div class="work">
  <aside class="panel" id="panel">
+  <button class="grab" id="btnCollapse" aria-label="إخفاء اللوحة"><i></i><span>▼ إخفاء</span></button>
   <div class="tabs" role="tablist">
    <button class="tab active" data-tab="route">المسار</button>
    <button class="tab" data-tab="nearby">قريب مني</button>
@@ -250,6 +258,7 @@ body.navigating .leaflet-bottom.leaflet-left{display:none}
   </div>
   <div class="hud" id="hud">🎙️ أستمع إليك...</div>
   <div class="load" id="load"><div class="spin"></div></div>
+  <button class="quickgo hidden" id="btnQuickGo">▶ ابدأ الإرشاد</button>
   <button class="menu" id="btnMenu" aria-label="القائمة">☰</button>
  </section>
 </div>
@@ -449,7 +458,7 @@ function selectRoute(i,fit){
  var c=S.route.geometry.coordinates,cum=[0];
  for(var k=1;k<c.length;k++)cum.push(cum[k-1]+hav({lat:c[k-1][1],lng:c[k-1][0]},{lat:c[k][1],lng:c[k][0]}));
  S.cum=cum;S.stepStart=[];var acc=0;S.steps.forEach(function(s){S.stepStart.push(acc);acc+=s.distance});
- drawRoutes(fit);renderRouteCards();renderSteps();
+ drawRoutes(fit);renderRouteCards();renderSteps();$('btnQuickGo').classList.remove('hidden');
  ['btnStart','btnSim','btnSave','btnShare','btnClear','btnHome','btnWork'].forEach(function(id){$(id).disabled=false});
 }
 function drawRoutes(fit){
@@ -517,7 +526,7 @@ function lockScreen(on){try{if(on&&navigator.wakeLock){navigator.wakeLock.reques
 function startNav(sim){
  if(!S.route)return;
  if(S.nav.on)stopNav(true);
- var n=S.nav;n.on=true;n.sim=!!sim;n.spoken={};n.idx=-1;n.off=0;n.snapIdx=0;n.along=0;n.lastPos=null;n.lastSi=-1;n.warnT=0;n.rerouting=false;n.speed=0;n.startT=Date.now();n.saved={lat:(S.origin||CENTER).lat,lng:(S.origin||CENTER).lng};n.trav=0;n.maxV=0;n.limit=null;n.limT=0;$('bLimit').classList.add('hidden');
+ var n=S.nav;n.on=true;n.sim=!!sim;n.spoken={};n.idx=-1;n.off=0;n.snapIdx=0;n.along=0;n.lastPos=null;n.lastSi=-1;n.warnT=0;n.rerouting=false;n.speed=0;n.startT=Date.now();$('btnQuickGo').classList.add('hidden');n.saved={lat:(S.origin||CENTER).lat,lng:(S.origin||CENTER).lng};n.trav=0;n.maxV=0;n.limit=null;n.limT=0;$('bLimit').classList.add('hidden');
  S.follow=$('swFollow').classList.contains('on');
  document.body.classList.add('navigating');$('nav').classList.remove('arrive');$('nav').classList.add('show');$('bar').classList.add('show');
  $('panel').classList.remove('open');$('startRow').classList.add('hidden');
@@ -603,6 +612,7 @@ function arrived(){
  var name=S.dest?S.dest.name:'وجهتك';
  $('nav').classList.add('arrive');$('navArr').textContent='🏁';$('navDist').textContent='وصلت';$('navTxt').textContent='لقد وصلت إلى '+name;$('navRoad').textContent='';$('navThen').classList.remove('show');
  speak('لقد وصلت إلى '+name+'. رحلة سعيدة');tripSummary(name);restoreOrigin();
+ if(S.route)$('btnQuickGo').classList.remove('hidden');
  n.on=false;clearInterval(n.timer);if(n.watch!=null&&navigator.geolocation){navigator.geolocation.clearWatch(n.watch);n.watch=null}
  setTimeout(function(){if(!S.nav.on)stopNav(true)},6000);
 }
@@ -634,6 +644,7 @@ function stopNav(silent){
  if(!silent){try{speechSynthesis.cancel()}catch(e){}toast('تم إنهاء الإرشاد')}
 }
 function clearRoute(){
+ $('btnQuickGo').classList.add('hidden');
  stopNav(true);S.dest=null;S.stops=[];S.routes=[];S.route=null;S.layer.clearLayers();setDestMarkers();renderStops();$('rcards').innerHTML='';
  $('steps').innerHTML='<div class="empty">اختر وجهة لعرض التعليمات خطوة بخطوة.</div>';$('stepCount').textContent='';
  ['btnStart','btnSim','btnSave','btnShare','btnClear','btnHome','btnWork'].forEach(function(id){$(id).disabled=true});
@@ -771,7 +782,18 @@ function parkMenu(){
  L.popup().setLatLng([pk.lat,pk.lng]).setContent(el).openOn(S.map);
 }
 
+function closePanel(){$('panel').classList.remove('open');$('panel').style.transform=''}
+function bindPanel(){
+ var g=$('btnCollapse'),pn=$('panel'),y=null,dy=0;
+ g.addEventListener('click',closePanel);
+ g.addEventListener('touchstart',function(e){y=e.touches[0].clientY;dy=0},{passive:true});
+ g.addEventListener('touchmove',function(e){if(y===null)return;dy=Math.max(0,e.touches[0].clientY-y);pn.style.transform='translateY('+dy+'px)'},{passive:true});
+ g.addEventListener('touchend',function(){y=null;pn.style.transform='';if(dy>70)closePanel()});
+ S.map.on('click',function(){if(window.innerWidth<=900)closePanel()});
+ $('btnQuickGo').addEventListener('click',function(){$('btnQuickGo').classList.add('hidden');startNav(false)});
+}
 function bind(){
+ bindPanel();
  $('btnSearch').addEventListener('click',function(){searchPlaces($('q').value)});
  $('q').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();searchPlaces($('q').value)}});
  $('quick').innerHTML=Object.keys(PLACES).map(function(k){return '<button class="chip" data-k="'+k+'">'+PLACES[k].icon+' '+PLACES[k].name+'</button>'}).join('');

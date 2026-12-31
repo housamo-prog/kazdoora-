@@ -127,6 +127,25 @@ body:not(.light) .dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.92)
  body.navigating .menu{display:none}
  .loc{max-width:62%}
 }
+
+.nav{flex-direction:column;align-items:stretch;gap:8px;padding:12px 14px 10px;background:linear-gradient(135deg,#0b3a4c,#0a2433);box-shadow:0 16px 44px rgba(0,0,0,.55)}
+.nav .navmain{display:flex;align-items:center;gap:14px}
+.nav .arr{width:70px;height:70px;flex:0 0 70px;font-size:44px;border-radius:18px;box-shadow:0 0 26px rgba(56,245,200,.35)}
+.nav .nd{flex:1;min-width:0}
+.nav .big{font-size:34px;font-weight:900;color:var(--mint);line-height:1.1}
+.nav .ntxt{font-size:16px;font-weight:700;line-height:1.4;margin-top:2px}
+.nav .nd small{font-size:12px;color:#a8c8d8;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav .prog{height:5px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}
+.nav .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--mint));transition:width .5s}
+.nav .then{font-size:12px;color:#cfe6f0;background:rgba(0,0,0,.25);border-radius:10px;padding:6px 10px;display:none}
+.nav .then.show{display:block}
+.nav.arrive .arr{background:linear-gradient(135deg,#ffc857,#ff9f43)}
+body.navigating .mtop{display:none}
+body.navigating .fabs{top:auto;bottom:100px;left:12px}
+body.navigating .leaflet-bottom.leaflet-left{display:none}
+.uwrap{width:44px;height:44px;display:grid;place-items:center}
+.udot{width:20px;height:20px;border-radius:50%;background:#4ee7ff;border:3px solid #fff;box-shadow:0 0 0 8px rgba(78,231,255,.25),0 2px 10px rgba(0,0,0,.5);transition:transform .4s}
+.navmode .udot{width:36px;height:36px;border:0;border-radius:0;background:linear-gradient(#4ee7ff,#38f5c8);clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);box-shadow:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))}
 </style>
 </head>
 <body>
@@ -202,7 +221,11 @@ body:not(.light) .dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.92)
    <button class="ib" id="fabLayer" title="نوع الخريطة" aria-label="نوع الخريطة">🗺️</button>
    <button class="ib" id="fabNorth" title="توسيط على المسار" aria-label="توسيط">⤢</button>
   </div>
-  <div class="nav" id="nav"><div class="arr" id="navArr">↑</div><div class="t"><b id="navTxt">—</b><small id="navRoad">—</small></div><div class="d" id="navDist">—</div></div>
+  <div class="nav" id="nav">
+   <div class="navmain"><div class="arr" id="navArr">↑</div><div class="nd"><div class="big" id="navDist">—</div><div class="ntxt" id="navTxt">—</div><small id="navRoad"></small></div></div>
+   <div class="prog"><i id="navProg"></i></div>
+   <div class="then" id="navThen"></div>
+  </div>
   <div class="bar" id="bar">
    <div class="speedo"><strong id="bSpeed">0</strong><small>كم/س</small></div>
    <div><strong id="bEta">—</strong><small>وصول</small></div>
@@ -292,7 +315,7 @@ function initMap(){
  S.bases=[{n:'خريطة',l:osm},{n:'قمر صناعي',l:sat},{n:'تضاريس',l:topo}];S.baseIdx=0;osm.addTo(map);
  L.control.zoom({position:'bottomleft'}).addTo(map);
  S.layer=L.layerGroup().addTo(map);S.nearLayer=L.layerGroup().addTo(map);
- var uicon=L.divIcon({className:'',html:'<div style="width:20px;height:20px;border-radius:50%;background:#4ee7ff;border:3px solid #fff;box-shadow:0 0 0 8px rgba(78,231,255,.25),0 2px 10px rgba(0,0,0,.5)"></div>',iconSize:[20,20],iconAnchor:[10,10]});
+ var uicon=L.divIcon({className:'',html:'<div class="uwrap"><div class="udot"></div></div>',iconSize:[44,44],iconAnchor:[22,22]});
  S.markers.user=L.marker([CENTER.lat,CENTER.lng],{icon:uicon,zIndexOffset:1000,interactive:false}).addTo(map);
  Object.keys(PLACES).forEach(function(k){var p=PLACES[k];
   var ic=L.divIcon({className:'',html:'<div style="width:30px;height:30px;display:grid;place-items:center;border-radius:10px;background:#0c141d;border:1px solid #4ee7ff;font-size:15px;box-shadow:0 4px 12px rgba(0,0,0,.4)">'+p.icon+'</div>',iconSize:[30,30],iconAnchor:[15,15]});
@@ -445,62 +468,115 @@ function snap(lat,lng){
  if(best>200){for(var j=0;j<c.length;j++){var dd=hav({lat:lat,lng:lng},{lat:c[j][1],lng:c[j][0]});if(dd<best){best=dd;bi=j}}}
  S.nav.snapIdx=bi;return{idx:bi,dist:best,along:S.cum[bi]};
 }
+function bearing(a,b){var r=Math.PI/180,y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r),x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return(Math.atan2(y,x)/r+360)%360}
+function spk(m){
+ if(S.units==='mi')return fmtD(m);
+ if(m<1000){var r=m<100?Math.max(10,Math.round(m/10)*10):Math.round(m/50)*50;return r+' متر'}
+ var k=Math.round(m/100)/10;return k===1?'كيلومتر واحد':k+' كيلومتر';
+}
+function userEl(){var e=S.markers.user.getElement();return e?e.querySelector('.udot'):null}
+function setHeading(deg){var el=userEl();if(el)el.style.transform='rotate('+deg+'deg)'}
+function followCam(lat,lng){
+ var z=S.mode==='car'?(S.nav.speed>70?16:S.nav.speed>35?17:18):19;
+ var sz=S.map.getSize(),pt=S.map.project([lat,lng],z);pt.y-=sz.y*0.18;
+ S.map.setView(S.map.unproject(pt,z),z,{animate:true,duration:.6});
+}
+function lockScreen(on){try{if(on&&navigator.wakeLock){navigator.wakeLock.request('screen').then(function(l){S.wake=l}).catch(function(){})}else if(!on&&S.wake){S.wake.release();S.wake=null}}catch(e){}}
 function startNav(sim){
  if(!S.route)return;
  if(S.nav.on)stopNav(true);
- var n=S.nav;n.on=true;n.sim=!!sim;n.spoken={};n.idx=-1;n.off=0;n.snapIdx=0;n.along=0;n.lastPos=null;S.follow=$('swFollow').classList.contains('on');
- document.body.classList.add('navigating');$('nav').classList.add('show');$('bar').classList.add('show');
+ var n=S.nav;n.on=true;n.sim=!!sim;n.spoken={};n.idx=-1;n.off=0;n.snapIdx=0;n.along=0;n.lastPos=null;n.lastSi=-1;n.warnT=0;n.rerouting=false;n.speed=0;
+ S.follow=$('swFollow').classList.contains('on');
+ document.body.classList.add('navigating');$('nav').classList.remove('arrive');$('nav').classList.add('show');$('bar').classList.add('show');
  $('panel').classList.remove('open');$('startRow').classList.add('hidden');
- $('btnClear').disabled=false;
- speak('بدء الإرشاد. '+instr(S.steps[0])+(S.steps[0].name?' على '+S.steps[0].name:'')+'. المسافة الكلية '+fmtD(S.route.distance));
- S.map.setZoom(Math.max(S.map.getZoom(),17));
+ var ue=S.markers.user.getElement();if(ue)ue.classList.add('navmode');
+ var c=S.route.geometry.coordinates,ll=c.map(function(x){return[x[1],x[0]]});
+ S.layer.clearLayers();
+ S.doneLine=L.polyline([],{color:'#6b8796',weight:8,opacity:.9,lineCap:'round'}).addTo(S.layer);
+ L.polyline(ll,{color:'#05202b',weight:14,opacity:.85,lineCap:'round',lineJoin:'round'}).addTo(S.layer);
+ S.navLine=L.polyline(ll,{color:'#38f5c8',weight:9,lineCap:'round',lineJoin:'round'}).addTo(S.layer);
+ var s0=S.steps[0];
+ setHeading(c.length>1?bearing({lat:c[0][1],lng:c[0][0]},{lat:c[1][1],lng:c[1][0]}):0);
+ speak('بدء الإرشاد إلى '+S.dest.name+'. اتجه إلى الأمام'+(s0.name?' على '+s0.name:'')+' لمسافة '+spk(s0.distance)+'. المسافة الكلية '+spk(S.route.distance)+'، ووقت الوصول المتوقع بعد '+fmtT(S.route.duration));
+ n.spoken['0|go']=1;
+ lockScreen(true);
+ var pos=S.origin||CENTER;followCam(pos.lat,pos.lng);
  if(sim||!navigator.geolocation){runSim()}
- else{n.watch=navigator.geolocation.watchPosition(function(p){onPos(p.coords.latitude,p.coords.longitude,p.coords.speed!=null?p.coords.speed*3.6:null)},function(){toast('تعذر تتبع موقعك. تم التحويل للمحاكاة.',true);runSim()},{enableHighAccuracy:true,maximumAge:1000,timeout:15000})}
+ else{n.watch=navigator.geolocation.watchPosition(function(p){onPos(p.coords.latitude,p.coords.longitude,p.coords.speed!=null?p.coords.speed*3.6:null,p.coords.heading)},function(){toast('تعذر تتبع موقعك. تم التحويل للمحاكاة.',true);runSim()},{enableHighAccuracy:true,maximumAge:1000,timeout:15000})}
 }
 function runSim(){
  var n=S.nav;n.sim=true;clearInterval(n.timer);var d=0,total=S.cum[S.cum.length-1];
- var step=S.mode==='car'?35:S.mode==='bike'?10:5;
+ var step=S.mode==='car'?30:S.mode==='bike'?10:5;
  n.timer=setInterval(function(){
   if(!n.on)return;d+=step;
-  if(d>=total){onPos(S.dest.lat,S.dest.lng,0);return}
-  var p=pointAt(d);var base=S.mode==='car'?50:S.mode==='bike'?16:5;
-  onPos(p.lat,p.lng,base+Math.round(Math.sin(d/90)*(base*0.2)));
- },800);
+  if(d>=total){onPos(S.dest.lat,S.dest.lng,0,null);return}
+  var p=pointAt(d);var base=S.mode==='car'?52:S.mode==='bike'?16:5;
+  onPos(p.lat,p.lng,base+Math.round(Math.sin(d/90)*(base*0.2)),null);
+ },700);
 }
-function onPos(lat,lng,speed){
+function onPos(lat,lng,speed,heading){
  var n=S.nav;if(!n.on||!S.route)return;
  var now=Date.now();
  if(speed==null&&n.lastPos&&now>n.lastT){speed=hav(n.lastPos,{lat:lat,lng:lng})/((now-n.lastT)/1000)*3.6}
  n.lastPos={lat:lat,lng:lng};n.lastT=now;n.speed=speed||0;
- S.origin={lat:lat,lng:lng};S.markers.user.setLatLng([lat,lng]);
- if(S.follow)S.map.panTo([lat,lng],{animate:true,duration:.5});
  var sn=snap(lat,lng);
  if(!n.sim){
-  if(sn.dist>60){n.off++;if(n.off>=3&&!n.rerouting){n.rerouting=true;speak('تم الخروج عن المسار. جاري إعادة الحساب');calcRoutes(true).then(function(){n.rerouting=false;n.off=0;n.spoken={};n.snapIdx=0;n.idx=-1})}return}else n.off=0;
+  if(sn.dist>60){n.off++;if(n.off>=3&&!n.rerouting){n.rerouting=true;$('navTxt').textContent='جاري إعادة حساب المسار…';speak('خرجت عن المسار. جاري إعادة الحساب');S.origin={lat:lat,lng:lng};
+   calcRoutes(true).then(function(){n.rerouting=false;n.off=0;n.spoken={};n.snapIdx=0;n.lastSi=-1;if(n.on)startNavSoft()})}
+   S.markers.user.setLatLng([lat,lng]);return}else n.off=0;
  }
+ var c=S.route.geometry.coordinates;
+ S.origin={lat:lat,lng:lng};S.markers.user.setLatLng([lat,lng]);
+ var ni=Math.min(sn.idx+1,c.length-1),hd=(heading!=null&&!isNaN(heading)&&n.speed>5)?heading:bearing({lat:c[sn.idx][1],lng:c[sn.idx][0]},{lat:c[ni][1],lng:c[ni][0]});
+ setHeading(hd);
+ if(S.follow)followCam(lat,lng);
+ if(S.doneLine&&S.navLine){var ll=c.map(function(x){return[x[1],x[0]]});S.doneLine.setLatLngs(ll.slice(0,sn.idx+1).concat([[lat,lng]]));S.navLine.setLatLngs([[lat,lng]].concat(ll.slice(sn.idx+1)))}
  n.along=sn.along;
  var total=S.cum[S.cum.length-1],rem=Math.max(0,total-n.along);
  var si=0;for(var i=0;i<S.stepStart.length;i++){if(S.stepStart[i]<=n.along+1)si=i}
- var nextIdx=Math.min(si+1,S.steps.length-1),nextStart=S.stepStart[nextIdx]!==undefined?(nextIdx===si?total:S.stepStart[nextIdx]):total;
- var distNext=Math.max(0,nextStart-n.along),ns=S.steps[nextIdx];
- $('navArr').textContent=arrow(ns);$('navTxt').textContent=instr(ns);$('navRoad').textContent=ns.name||'تابع المسار';$('navDist').textContent=fmtD(distNext);
- var avg=S.route.distance/S.route.duration;var etaSec=rem/Math.max(avg,0.5);
+ var last=S.steps.length-1,nextIdx=Math.min(si+1,last);
+ var nextStart=(si>=last)?total:S.stepStart[nextIdx],distNext=Math.max(0,nextStart-n.along),ns=S.steps[nextIdx];
+ var isArr=ns.maneuver&&ns.maneuver.type==='arrive';
+ $('navArr').textContent=arrow(ns);$('navDist').textContent=fmtD(distNext);
+ $('navTxt').textContent=instr(ns);$('navRoad').textContent=ns.name?('إلى '+ns.name):'تابع المسار';
+ var segLen=Math.max(1,(si>=last)?total-S.stepStart[si]:S.steps[si].distance);
+ $('navProg').style.width=Math.max(0,Math.min(100,100-distNext/segLen*100))+'%';
+ var th=S.steps[nextIdx+1],tEl=$('navThen');
+ if(th&&distNext<400&&!isArr){tEl.textContent='ثم '+instr(th)+' بعد '+fmtD(ns.distance);tEl.classList.add('show')}else tEl.classList.remove('show');
+ var avg=S.route.distance/S.route.duration,etaSec=rem/Math.max(avg,0.5);
  $('bSpeed').textContent=fmtSpd(n.speed);$('bEta').textContent=clock(etaSec);$('bTime').textContent=fmtT(etaSec);$('bDist').textContent=fmtD(rem);
  document.querySelectorAll('#steps li').forEach(function(li,i){li.classList.toggle('cur',i===nextIdx)});
- var key=nextIdx;
- var say=function(tag,txt){var k=key+tag;if(!n.spoken[k]){n.spoken[k]=1;speak(txt)}};
- var txt=instr(ns)+(ns.name?' على '+ns.name:'');
- if(nextIdx!==si||ns.maneuver.type==='arrive'){
-  if(distNext<=40)say('n',txt);else if(distNext<=160)say('m','بعد '+fmtD(distNext)+'، '+txt);else if(distNext<=600)say('f','بعد '+fmtD(distNext)+'، '+txt);
+ // after a maneuver: announce long straight section
+ if(si!==n.lastSi){
+  if(n.lastSi!==-1&&si>n.lastSi&&!isArr&&S.steps[si].distance>=500){speak('تابع إلى الأمام'+(S.steps[si].name?' على '+S.steps[si].name:'')+' لمسافة '+spk(S.steps[si].distance))}
+  n.lastSi=si;
  }
- if(S.speedWarn&&S.mode==='car'&&n.speed>100&&!n.warnT||(n.warnT&&now-n.warnT>30000&&n.speed>100)){n.warnT=now;speak('انتبه، سرعتك مرتفعة')}
- if(rem<25&&si>=S.steps.length-1||rem<20){speak(S.dest.name?'وصلت إلى '+S.dest.name:'وصلت إلى وجهتك');stopNav(true)}
+ // approach announcements
+ var txt=instr(ns)+(ns.name?' على '+ns.name:''),TH=[1000,500,200,60],k;
+ if(distNext<=1000){
+  var T=null;for(k=TH.length-1;k>=0;k--){if(distNext<=TH[k]){T=TH[k];break}}
+  if(T!==null){var key=nextIdx+'|'+T;if(!n.spoken[key]){TH.forEach(function(x){if(x>=T)n.spoken[nextIdx+'|'+x]=1});
+   speak(T===60?(isArr?txt:'الآن، '+txt):'بعد '+spk(distNext)+'، '+txt)}}
+ }
+ if(S.speedWarn&&S.mode==='car'&&n.speed>100&&now-n.warnT>30000){n.warnT=now;speak('انتبه، سرعتك مرتفعة')}
+ if(rem<25){arrived()}
+}
+function startNavSoft(){var n=S.nav;if(!n.on||!S.route)return;var c=S.route.geometry.coordinates,ll=c.map(function(x){return[x[1],x[0]]});S.layer.clearLayers();S.doneLine=L.polyline([],{color:'#6b8796',weight:8,opacity:.9}).addTo(S.layer);L.polyline(ll,{color:'#05202b',weight:14,opacity:.85}).addTo(S.layer);S.navLine=L.polyline(ll,{color:'#38f5c8',weight:9,lineCap:'round',lineJoin:'round'}).addTo(S.layer);speak('تم تحديث المسار. المسافة المتبقية '+spk(S.route.distance))}
+function arrived(){
+ var n=S.nav;if(!n.on)return;
+ var name=S.dest?S.dest.name:'وجهتك';
+ $('nav').classList.add('arrive');$('navArr').textContent='🏁';$('navDist').textContent='وصلت';$('navTxt').textContent='لقد وصلت إلى '+name;$('navRoad').textContent='';$('navThen').classList.remove('show');
+ speak('لقد وصلت إلى '+name+'. رحلة سعيدة');
+ n.on=false;clearInterval(n.timer);if(n.watch!=null&&navigator.geolocation){navigator.geolocation.clearWatch(n.watch);n.watch=null}
+ setTimeout(function(){if(!S.nav.on)stopNav(true)},6000);
 }
 function stopNav(silent){
  var n=S.nav;n.on=false;n.sim=false;if(n.watch!=null&&navigator.geolocation){navigator.geolocation.clearWatch(n.watch);n.watch=null}
- clearInterval(n.timer);n.timer=null;
- document.body.classList.remove('navigating');$('nav').classList.remove('show');$('bar').classList.remove('show');$('startRow').classList.remove('hidden');
+ clearInterval(n.timer);n.timer=null;lockScreen(false);
+ document.body.classList.remove('navigating');$('nav').classList.remove('show','arrive');$('bar').classList.remove('show');$('startRow').classList.remove('hidden');
+ var ue=S.markers.user.getElement();if(ue)ue.classList.remove('navmode');setHeading(0);
  document.querySelectorAll('#steps li.cur').forEach(function(l){l.classList.remove('cur')});
+ if(S.route&&S.layer&&S.routes.length){drawRoutes(false)}
  if(!silent){try{speechSynthesis.cancel()}catch(e){}toast('تم إنهاء الإرشاد')}
 }
 function clearRoute(){
@@ -610,7 +686,7 @@ function bind(){
  $('btnMenu').addEventListener('click',function(){$('panel').classList.toggle('open')});
  $('fabLocate').addEventListener('click',locate);
  $('fabLayer').addEventListener('click',function(){S.map.removeLayer(S.bases[S.baseIdx].l);S.baseIdx=(S.baseIdx+1)%S.bases.length;S.bases[S.baseIdx].l.addTo(S.map);toast('نوع الخريطة: '+S.bases[S.baseIdx].n)});
- $('fabNorth').addEventListener('click',function(){S.follow=true;if(S.nav.on&&S.nav.lastPos)S.map.panTo([S.nav.lastPos.lat,S.nav.lastPos.lng]);else if(S.bounds)S.map.fitBounds(S.bounds,{padding:[60,60]});else S.map.setView([CENTER.lat,CENTER.lng],14)});
+ $('fabNorth').addEventListener('click',function(){S.follow=true;if(S.nav.on&&S.nav.lastPos)followCam(S.nav.lastPos.lat,S.nav.lastPos.lng);else if(S.bounds)S.map.fitBounds(S.bounds,{padding:[60,60]});else S.map.setView([CENTER.lat,CENTER.lng],14)});
  toggleSw('swDark',setDark);toggleSw('swVoice',function(v){setMute(!v)});toggleSw('swFollow',function(v){S.follow=v});toggleSw('swSpeed',function(v){S.speedWarn=v});
  $('selScope').addEventListener('change',function(e){S.scope=e.target.value});
  $('selUnits').addEventListener('change',function(e){S.units=e.target.value;if(S.route){renderRouteCards();renderSteps()}});

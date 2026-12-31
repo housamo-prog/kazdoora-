@@ -217,6 +217,7 @@ body.navigating .leaflet-bottom.leaflet-left{display:none}
     <div class="set"><div>الإرشاد الصوتي<small>قراءة التعليمات بصوت عالٍ</small></div><button class="sw on" id="swVoice" aria-label="الإرشاد الصوتي"></button></div>
     <div class="set"><div>متابعة موقعي أثناء التنقل<small>تتبع الخريطة لموقعك</small></div><button class="sw on" id="swFollow" aria-label="المتابعة"></button></div>
     <div class="set"><div>نطاق البحث</div><select id="selScope"><option value="aleppo">مدينة حلب</option><option value="syria">كل سوريا</option></select></div>
+    <div class="set"><div>المظهر<small>تلقائي: ليلي من 6 مساءً إلى 6 صباحًا</small></div><select id="selTheme"><option value="auto">تلقائي</option><option value="dark">ليلي</option><option value="light">نهاري</option></select></div>
     <div class="set"><div>الوحدات</div><select id="selUnits"><option value="km">كيلومتر</option><option value="mi">ميل</option></select></div>
     <div class="set"><div>سرعة الصوت</div><select id="selRate"><option value="0.8">بطيئة</option><option value="0.95" selected>عادية</option><option value="1.1">سريعة</option></select></div>
     <div class="set"><div>تنبيه السرعة العالية<small>تنبيه صوتي عند تجاوز 100 كم/س</small></div><button class="sw on" id="swSpeed" aria-label="تنبيه السرعة"></button></div>
@@ -230,6 +231,8 @@ body.navigating .leaflet-bottom.leaflet-left{display:none}
   <div class="fabs">
    <button class="ib" id="fabLocate" title="موقعي" aria-label="موقعي">◎</button>
    <button class="ib" id="fabLayer" title="نوع الخريطة" aria-label="نوع الخريطة">🗺️</button>
+   <button class="ib" id="fabReport" title="إبلاغ" aria-label="إبلاغ عن حدث">⚠️</button>
+   <button class="ib" id="fabPark" title="موقف سيارتي" aria-label="موقف سيارتي">🅿️</button>
    <button class="ib" id="fabNorth" title="توسيط على المسار" aria-label="توسيط">⤢</button>
   </div>
   <div class="nav" id="nav">
@@ -264,6 +267,8 @@ body.navigating .leaflet-bottom.leaflet-left{display:none}
  <div class="hr"><b>«كم المسافة؟» / «متى أصل؟»</b>يقرأ المسافة والزمن.</div>
  <div class="hr"><b>«أقرب مستشفى» / صيدلية / وقود / مطعم / صراف / فندق / مسجد</b>يعرض الأماكن القريبة.</div>
  <div class="hr"><b>«خذني إلى المنزل» / «خذني إلى العمل»</b>يستخدم الأماكن التي حفظتها.</div>
+ <div class="hr"><b>«بلّغ عن حادث» / «بلّغ عن حاجز» / «بلّغ عن شرطة»</b>يسجل بلاغًا في موقعك الحالي، ويحذّرك الصوت عند اقترابك منه.</div>
+ <div class="hr"><b>«أين سيارتي؟»</b>يفتح قائمة موقف السيارة.</div>
  <div class="hr"><b>«مشي» / «دراجة» / «سيارة»</b>يغير وسيلة التنقل.</div>
  <div class="hr"><b>«المسار الأقصر» / «المسار الأسرع»</b>يبدل بين المسارات.</div>
  <div class="hr"><b>«أين أنا؟» / «تكبير» / «تصغير» / «كتم» / «الوضع الفاتح»</b>أوامر عامة.</div>
@@ -396,6 +401,7 @@ function renderSaved(){
 
 /* ---------- Routing ---------- */
 function setDest(p){
+ if(S.nav.on)stopNav(true);
  S.dest={name:p.name,lat:p.lat,lng:p.lng};S.stops=[];setDestMarkers();renderStops();
  S.map.flyTo([p.lat,p.lng],15,{duration:.7});
  if(window.innerWidth<=900)$('panel').classList.add('open');
@@ -437,6 +443,7 @@ function calcRoutes(keepNav){
  .then(function(){loading(false)});
 }
 function selectRoute(i,fit){
+ if(S.nav.on&&!S.nav.rerouting){stopNav(true);toast('تغير المسار. اضغط «ابدأ الإرشاد» من جديد.')}
  S.sel=i;S.route=S.routes[i];
  S.steps=[];S.route.legs.forEach(function(l,li){l.steps.forEach(function(s){s._last=(li===S.route.legs.length-1);S.steps.push(s)})});
  var c=S.route.geometry.coordinates,cum=[0];
@@ -510,7 +517,7 @@ function lockScreen(on){try{if(on&&navigator.wakeLock){navigator.wakeLock.reques
 function startNav(sim){
  if(!S.route)return;
  if(S.nav.on)stopNav(true);
- var n=S.nav;n.on=true;n.sim=!!sim;n.spoken={};n.idx=-1;n.off=0;n.snapIdx=0;n.along=0;n.lastPos=null;n.lastSi=-1;n.warnT=0;n.rerouting=false;n.speed=0;n.startT=Date.now();n.trav=0;n.maxV=0;n.limit=null;n.limT=0;$('bLimit').classList.add('hidden');
+ var n=S.nav;n.on=true;n.sim=!!sim;n.spoken={};n.idx=-1;n.off=0;n.snapIdx=0;n.along=0;n.lastPos=null;n.lastSi=-1;n.warnT=0;n.rerouting=false;n.speed=0;n.startT=Date.now();n.saved={lat:(S.origin||CENTER).lat,lng:(S.origin||CENTER).lng};n.trav=0;n.maxV=0;n.limit=null;n.limT=0;$('bLimit').classList.add('hidden');
  S.follow=$('swFollow').classList.contains('on');
  document.body.classList.add('navigating');$('nav').classList.remove('arrive');$('nav').classList.add('show');$('bar').classList.add('show');
  $('panel').classList.remove('open');$('startRow').classList.add('hidden');
@@ -545,10 +552,10 @@ function onPos(lat,lng,speed,heading){
  if(speed==null&&n.lastPos&&now>n.lastT){speed=hav(n.lastPos,{lat:lat,lng:lng})/((now-n.lastT)/1000)*3.6}
  if(n.lastPos)n.trav=(n.trav||0)+hav(n.lastPos,{lat:lat,lng:lng});
  n.lastPos={lat:lat,lng:lng};n.lastT=now;n.speed=speed||0;if(n.speed>(n.maxV||0))n.maxV=n.speed;
- if(S.mode==='car')fetchLimit(lat,lng);
+ if(S.mode==='car')fetchLimit(lat,lng);checkReportsAhead(lat,lng);
  var sn=snap(lat,lng);
  if(!n.sim){
-  if(sn.dist>60){n.off++;if(n.off>=3&&!n.rerouting){n.rerouting=true;$('navTxt').textContent='جاري إعادة حساب المسار…';speak('خرجت عن المسار. جاري إعادة الحساب');S.origin={lat:lat,lng:lng};
+  if(sn.dist>60){n.off++;if(n.off>=3&&!n.rerouting){n.rerouting=true;$('navTxt').textContent='جاري إعادة حساب المسار…';speak('خرجت عن المسار. جاري إعادة الحساب');S.origin={lat:lat,lng:lng};dropPassedStops();
    calcRoutes(true).then(function(){n.rerouting=false;n.off=0;n.spoken={};n.snapIdx=0;n.lastSi=-1;if(n.on)startNavSoft()})}
    S.markers.user.setLatLng([lat,lng]);return}else n.off=0;
  }
@@ -589,12 +596,13 @@ function onPos(lat,lng,speed,heading){
  if(S.speedWarn&&S.mode==='car'&&now-n.warnT>30000&&((lim&&n.speed>lim+10)||(!lim&&n.speed>100))){n.warnT=now;speak(lim?'انتبه، تجاوزت السرعة المحددة':'انتبه، سرعتك مرتفعة')}
  if(rem<25){arrived()}
 }
+function dropPassedStops(){var acc=0,k=0,l=S.route.legs;for(var i=0;i<l.length-1;i++){acc+=l[i].distance;if(acc<=S.nav.along+30)k++}if(k){S.stops.splice(0,k);renderStops();setDestMarkers()}}
 function startNavSoft(){var n=S.nav;if(!n.on||!S.route)return;var c=S.route.geometry.coordinates,ll=c.map(function(x){return[x[1],x[0]]});S.layer.clearLayers();S.doneLine=L.polyline([],{color:'#6b8796',weight:8,opacity:.9}).addTo(S.layer);L.polyline(ll,{color:'#05202b',weight:14,opacity:.85}).addTo(S.layer);S.navLine=L.polyline(ll,{color:'#38f5c8',weight:9,lineCap:'round',lineJoin:'round'}).addTo(S.layer);speak('تم تحديث المسار. المسافة المتبقية '+spk(S.route.distance))}
 function arrived(){
  var n=S.nav;if(!n.on)return;
  var name=S.dest?S.dest.name:'وجهتك';
  $('nav').classList.add('arrive');$('navArr').textContent='🏁';$('navDist').textContent='وصلت';$('navTxt').textContent='لقد وصلت إلى '+name;$('navRoad').textContent='';$('navThen').classList.remove('show');
- speak('لقد وصلت إلى '+name+'. رحلة سعيدة');tripSummary(name);
+ speak('لقد وصلت إلى '+name+'. رحلة سعيدة');tripSummary(name);restoreOrigin();
  n.on=false;clearInterval(n.timer);if(n.watch!=null&&navigator.geolocation){navigator.geolocation.clearWatch(n.watch);n.watch=null}
  setTimeout(function(){if(!S.nav.on)stopNav(true)},6000);
 }
@@ -614,7 +622,9 @@ function tripSummary(name){
  if(!n.sim){var tr=store('al_trips')||[];tr.unshift(t);store('al_trips',tr.slice(0,10));renderSaved()}
  $('tripModal').classList.add('open');
 }
+function restoreOrigin(){var n=S.nav;if(n.sim&&n.saved){S.origin=n.saved;S.markers.user.setLatLng([n.saved.lat,n.saved.lng]);n.saved=null}}
 function stopNav(silent){
+ restoreOrigin();
  var n=S.nav;n.on=false;n.sim=false;if(n.watch!=null&&navigator.geolocation){navigator.geolocation.clearWatch(n.watch);n.watch=null}
  clearInterval(n.timer);n.timer=null;lockScreen(false);
  document.body.classList.remove('navigating');$('nav').classList.remove('show','arrive');$('bar').classList.remove('show');$('startRow').classList.remove('hidden');
@@ -661,6 +671,7 @@ function mic(){
 }
 function voiceCmd(raw){
  var c=norm(raw);
+ if(/الغاء الكتم|تشغيل الصوت/.test(c)){setMute(false);return}
  if(/ايقاف|اوقف|انهاء|الغاء/.test(c)&&S.nav.on){stopNav();return}
  if(/ابدا|ابدأ|بدء|انطلق/.test(c)){S.route?startNav(false):speak('اختر وجهة أولًا');return}
  if(/كتم|اسكت/.test(c)){setMute(true);return}
@@ -676,6 +687,8 @@ function voiceCmd(raw){
  if(/اقرب|قريب/.test(c)){for(var i=0;i<map.length;i++){if(map[i][0].test(c)){var cat=CATS.filter(function(x){return x.k===map[i][1]})[0];switchTab('nearby');loadNearby(cat);return}}}
  if(/المنزل|البيت/.test(c)){var hm=store('al_home');if(hm)setDest(hm);else speak('لم تحدد منزلك بعد');return}
  if(/العمل|الشغل|الدوام/.test(c)){var wk=store('al_work');if(wk)setDest(wk);else speak('لم تحدد مكان عملك بعد');return}
+ if(/(^|\s)(ا?بلغ|بلاغ|ابلاغ|سجل)(\s|$)/.test(c)){var rk=/حادث/.test(c)?'crash':/حاجز|اغلاق/.test(c)?'block':/حفره/.test(c)?'hole':/زحمه|ازدحام/.test(c)?'jam':/شرطه/.test(c)?'police':null;if(rk)addReport(rk);else reportMenu();return}
+ if(/سيارتي|موقف/.test(c)){parkMenu();return}
  var known=[[/قلعه/,PLACES.citadel],[/اموي|جامع/,PLACES.mosque],[/سوق/,PLACES.souq],[/قطار|محطه/,PLACES.station],[/مطار/,PLACES.airport],[/جامعه/,PLACES.univ]];
  for(var j=0;j<known.length;j++){if(known[j][0].test(c)){setDest(known[j][1]);return}}
  var m=raw.match(/(?:اذهب إلى|اذهب الى|اذهب|خذني إلى|خذني الى|خذني|وجهني إلى|وجهني الى|الى|إلى)\s+(.+)/);
@@ -686,7 +699,7 @@ function voiceCmd(raw){
 /* ---------- UI ---------- */
 function setMode(m){S.mode=m;document.querySelectorAll('.mode').forEach(function(b){b.classList.toggle('active',b.dataset.m===m)});if(S.dest){calcRoutes()}toast('وسيلة التنقل: '+MODES[m].name)}
 function setMute(v){S.mute=v;$('btnMute').textContent=v?'🔇':'🔊';if(v){try{speechSynthesis.cancel()}catch(e){}}$('swVoice').classList.toggle('on',!v);toast(v?'تم كتم الصوت':'تم تشغيل الصوت')}
-function setDark(v){document.body.classList.toggle('light',!v);$('swDark').classList.toggle('on',v);store('al_dark',v);document.querySelector('meta[name=theme-color]').content=v?'#070c12':'#eef3f8'}
+function setDark(v){store('al_theme',v?'dark':'light');$('selTheme').value=v?'dark':'light';applyTheme()}
 function locate(){
  if(!navigator.geolocation){toast('المتصفح لا يدعم تحديد الموقع.',true);return}
  toast('جاري تحديد موقعك…');
@@ -708,6 +721,56 @@ function shareRoute(){
  else if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('تم نسخ رابط الوجهة')},function(){toast(url)})}
  else toast(url);
 }
+
+/* ---------- Theme auto ---------- */
+function applyTheme(){
+ var m=store('al_theme')||'auto',dark;
+ if(m==='auto'){var hr=new Date().getHours();dark=(hr>=18||hr<6)}else dark=(m==='dark');
+ document.body.classList.toggle('light',!dark);$('swDark').classList.toggle('on',dark);
+ document.querySelector('meta[name=theme-color]').content=dark?'#070c12':'#eef3f8';
+}
+/* ---------- Reports (local) ---------- */
+var RTYPES={police:{i:'👮',n:'شرطة'},crash:{i:'💥',n:'حادث'},block:{i:'🚧',n:'حاجز أو إغلاق'},hole:{i:'🕳️',n:'حفرة'},jam:{i:'🚦',n:'ازدحام'}};
+function getReports(){var now=Date.now();return(store('al_reports')||[]).filter(function(r){return now-r.t<6*3600*1000})}
+function drawReports(){
+ if(!S.repLayer)S.repLayer=L.layerGroup().addTo(S.map);S.repLayer.clearLayers();
+ getReports().forEach(function(r){var t=RTYPES[r.k];if(!t)return;
+  var ic=L.divIcon({className:'',html:'<div style="width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:16px;border:2px solid #ff6b6b;box-shadow:0 3px 10px rgba(0,0,0,.4)">'+t.i+'</div>',iconSize:[30,30],iconAnchor:[15,15]});
+  L.marker([r.lat,r.lng],{icon:ic}).addTo(S.repLayer).bindTooltip(t.n+' · منذ '+Math.max(1,Math.round((Date.now()-r.t)/60000))+' د')});
+}
+function addReport(k){
+ var pos=S.hasRealLoc&&S.origin?S.origin:S.map.getCenter();
+ var l=getReports();l.push({k:k,lat:pos.lat,lng:pos.lng,t:Date.now()});store('al_reports',l.slice(-60));drawReports();
+ S.map.closePopup();toast('تم تسجيل البلاغ: '+RTYPES[k].n+' (يُحفظ على جهازك فقط لمدة 6 ساعات)');
+}
+function reportMenu(){
+ var el=document.createElement('div');el.className='pop';el.innerHTML='<b>ماذا تريد أن تبلّغ عنه؟</b>'+Object.keys(RTYPES).map(function(k){return '<button data-k="'+k+'">'+RTYPES[k].i+' '+RTYPES[k].n+'</button>'}).join('');
+ el.querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){addReport(b.dataset.k)})});
+ var pos=S.hasRealLoc&&S.origin?S.origin:S.map.getCenter();L.popup().setLatLng([pos.lat,pos.lng]).setContent(el).openOn(S.map);
+}
+function checkReportsAhead(lat,lng){
+ var n=S.nav;n.repSeen=n.repSeen||{};
+ getReports().forEach(function(r,i){var id=r.k+r.t;if(n.repSeen[id])return;var d=hav({lat:lat,lng:lng},r);
+  if(d<350){n.repSeen[id]=1;speak('تنبيه: '+RTYPES[r.k].n+' أمامك بعد '+spk(d))}})
+}
+/* ---------- Parking ---------- */
+function drawPark(){
+ if(S.markers.park){S.map.removeLayer(S.markers.park);delete S.markers.park}
+ var pk=store('al_park');if(!pk)return;
+ var ic=L.divIcon({className:'',html:'<div style="width:32px;height:32px;border-radius:9px;background:#2d6cdf;color:#fff;display:grid;place-items:center;font-weight:900;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.4)">P</div>',iconSize:[32,32],iconAnchor:[16,16]});
+ S.markers.park=L.marker([pk.lat,pk.lng],{icon:ic}).addTo(S.map);
+}
+function parkMenu(){
+ var pk=store('al_park'),el=document.createElement('div');el.className='pop';
+ if(!pk){var pos=S.hasRealLoc&&S.origin?S.origin:S.map.getCenter();store('al_park',{lat:pos.lat,lng:pos.lng,name:'سيارتي'});drawPark();toast('تم حفظ موقع سيارتك'+(S.hasRealLoc?'':' (وسط الخريطة الحالي)'));speak('تم حفظ موقع سيارتك');return}
+ el.innerHTML='<b>موقع سيارتك</b><button data-a="go">🧭 خذني إلى سيارتي</button><button data-a="upd">📍 حدّث الموقع هنا</button><button data-a="del">🗑️ احذف</button>';
+ el.querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){S.map.closePopup();var a=b.dataset.a;
+  if(a==='go'){S.mode==='car'&&setMode('foot');setDest({name:'سيارتي',lat:pk.lat,lng:pk.lng})}
+  else if(a==='del'){store('al_park',null);drawPark();toast('تم حذف موقع السيارة')}
+  else{var pos=S.hasRealLoc&&S.origin?S.origin:S.map.getCenter();store('al_park',{lat:pos.lat,lng:pos.lng,name:'سيارتي'});drawPark();toast('تم تحديث موقع السيارة')}})});
+ L.popup().setLatLng([pk.lat,pk.lng]).setContent(el).openOn(S.map);
+}
+
 function bind(){
  $('btnSearch').addEventListener('click',function(){searchPlaces($('q').value)});
  $('q').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();searchPlaces($('q').value)}});
@@ -725,6 +788,8 @@ function bind(){
  $('btnSave').addEventListener('click',function(){if(!S.dest)return;var sv=store('al_saved')||[];if(sv.some(function(p){return p.name===S.dest.name}))return toast('المكان محفوظ مسبقًا');sv.unshift({name:S.dest.name,lat:S.dest.lat,lng:S.dest.lng});store('al_saved',sv.slice(0,30));renderSaved();toast('تم الحفظ في «محفوظاتي»')});
  $('clearRecent').addEventListener('click',function(){store('al_recent',[]);renderSaved()});
  $('btnMic').addEventListener('click',mic);
+ $('fabReport').addEventListener('click',reportMenu);$('fabPark').addEventListener('click',parkMenu);
+ $('selTheme').value=store('al_theme')||'auto';$('selTheme').addEventListener('change',function(e){store('al_theme',e.target.value);applyTheme()});setInterval(applyTheme,300000);
  $('btnHome').addEventListener('click',function(){if(S.dest){store('al_home',{name:S.dest.name,lat:S.dest.lat,lng:S.dest.lng});renderHW();toast('تم حفظ المنزل')}});
  $('btnWork').addEventListener('click',function(){if(S.dest){store('al_work',{name:S.dest.name,lat:S.dest.lat,lng:S.dest.lng});renderHW();toast('تم حفظ العمل')}});
  $('clearTrips').addEventListener('click',function(){store('al_trips',[]);renderSaved()});
@@ -751,7 +816,7 @@ function bind(){
 }
 document.addEventListener('DOMContentLoaded',function(){
  initMap();bind();renderSaved();renderHW();
- var dk=store('al_dark');if(dk===false)setDark(false);
+ applyTheme();drawReports();drawPark();
  if('speechSynthesis' in window)speechSynthesis.getVoices();
  var h=location.hash.match(/to=([\d.\-]+),([\d.\-]+)/);
  if(h){var nm=(location.hash.match(/n=([^&]+)/)||[])[1];setDest({name:nm?decodeURIComponent(nm):'وجهة مشتركة',lat:+h[1],lng:+h[2]})}
